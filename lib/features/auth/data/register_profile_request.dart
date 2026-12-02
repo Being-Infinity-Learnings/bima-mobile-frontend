@@ -2,15 +2,15 @@
 class RegisterProfileRequest {
   final String fullName;
   final String gender;
-  final String collegeName;
-  final String rollNumber;
+  final String? collegeName;
+  final String? rollNumber;
   final String email;
 
   const RegisterProfileRequest({
     required this.fullName,
     required this.gender,
-    required this.collegeName,
-    required this.rollNumber,
+    this.collegeName,
+    this.rollNumber,
     required this.email,
   });
 
@@ -19,8 +19,10 @@ class RegisterProfileRequest {
     return {
       'fullName': fullName,
       'gender': gender,
-      'collegeName': collegeName,
-      'rollNumber': rollNumber,
+      if (collegeName != null && collegeName!.trim().isNotEmpty)
+        'collegeName': collegeName!.trim(),
+      if (rollNumber != null && rollNumber!.trim().isNotEmpty)
+        'rollNumber': rollNumber!.trim(),
       'email': email,
     };
   }

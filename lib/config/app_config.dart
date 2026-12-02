@@ -58,7 +58,7 @@ class AppConfig {
   /// Warning style colors for offline / informational banners.
   static const warningColor = Color(0xFFFFD166);
   static const warningLightSurface = Color(0xFFFFFBEB);
-  static const warningAccentDark = Color(0xFFD97706);
+  static const warningAccentDark = Color(0xFFB45309);
 
   /// Error style colors used for validation and error banners.
   static const errorColor = Color(0xFFFF6B6B);
@@ -220,11 +220,13 @@ class AppConfig {
         base == accentAmber) {
       return warningAccentDark;
     }
-    if (base == rankSilver) return const Color(0xFF6B7280);
+    if (base == rankSilver) return const Color(0xFF4B5563);
     if (base == rankBronze) return const Color(0xFF8A4A1E);
     if (base == primaryColor || base == secondaryColor || base == accentLime) {
       return const Color(0xFF4F7A00);
     }
+    if (base == successColor) return const Color(0xFF15803D);
+    if (base == errorColor) return errorBorderColor;
     // Quiz answer palette — indices A..F.
     if (base == quizAnswerColors[0]) return const Color(0xFF3355D6); // blue
     if (base == quizAnswerColors[1]) return const Color(0xFF6B3FC2); // purple

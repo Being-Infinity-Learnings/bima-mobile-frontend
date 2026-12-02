@@ -402,6 +402,7 @@ class _QuizResultsScreenState extends ConsumerState<QuizResultsScreen>
                         firstScale: _firstScale,
                         firstFade: _firstFade,
                         firstGlowCtrl: _firstGlowCtrl,
+                        isDark: isDark,
                       ),
                     ),
                   ),
@@ -512,6 +513,7 @@ class _AnimatedPodium extends StatelessWidget {
   final Animation<double> firstScale;
   final Animation<double> firstFade;
   final AnimationController firstGlowCtrl;
+  final bool isDark;
 
   const _AnimatedPodium({
     required this.top1,
@@ -522,6 +524,7 @@ class _AnimatedPodium extends StatelessWidget {
     required this.firstScale,
     required this.firstFade,
     required this.firstGlowCtrl,
+    required this.isDark,
   });
 
   @override
@@ -548,6 +551,7 @@ class _AnimatedPodium extends StatelessWidget {
             rank: 2,
             isWinner: false,
             glowCtrl: null,
+            isDark: isDark,
           ),
         ),
 
@@ -572,6 +576,7 @@ class _AnimatedPodium extends StatelessWidget {
             rank: 1,
             isWinner: true,
             glowCtrl: firstGlowCtrl,
+            isDark: isDark,
           ),
         ),
 
@@ -595,6 +600,7 @@ class _AnimatedPodium extends StatelessWidget {
             rank: 3,
             isWinner: false,
             glowCtrl: null,
+            isDark: isDark,
           ),
         ),
       ],
@@ -611,6 +617,7 @@ class _PodiumColumn extends StatelessWidget {
   final int rank;
   final bool isWinner;
   final AnimationController? glowCtrl;
+  final bool isDark;
 
   const _PodiumColumn({
     required this.entry,
@@ -621,11 +628,13 @@ class _PodiumColumn extends StatelessWidget {
     required this.rank,
     required this.isWinner,
     required this.glowCtrl,
+    required this.isDark,
   });
 
   @override
   Widget build(BuildContext context) {
     final double colWidth = isWinner ? 102.0 : 88.0;
+    final fgColor = AppConfig.accentOnSurface(isDark, color);
     final initial = entry.fullName.isNotEmpty
         ? entry.fullName[0].toUpperCase()
         : '?';
@@ -635,9 +644,11 @@ class _PodiumColumn extends StatelessWidget {
       height: avatarSize,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: color.withOpacity(0.15),
+        color: color.withValues(alpha: isDark ? 0.15 : 0.22),
         border: Border.all(
-          color: color.withOpacity(isWinner ? 0.75 : 0.45),
+          color: fgColor.withValues(
+            alpha: isDark ? (isWinner ? 0.75 : 0.45) : (isWinner ? 0.65 : 0.50),
+          ),
           width: isWinner ? 2.5 : 2.0,
         ),
       ),
@@ -647,7 +658,7 @@ class _PodiumColumn extends StatelessWidget {
           style: TextStyle(
             fontSize: isWinner ? 26 : 20,
             fontWeight: FontWeight.w900,
-            color: color,
+            color: fgColor,
           ),
         ),
       ),
@@ -661,7 +672,9 @@ class _PodiumColumn extends StatelessWidget {
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: color.withOpacity(0.15 + glowCtrl!.value * 0.35),
+                color: color.withValues(
+                  alpha: (isDark ? 0.15 : 0.25) + glowCtrl!.value * 0.30,
+                ),
                 blurRadius: 18 + glowCtrl!.value * 18,
                 spreadRadius: glowCtrl!.value * 5,
               ),
@@ -690,7 +703,7 @@ class _PodiumColumn extends StatelessWidget {
             style: TextStyle(
               fontSize: isWinner ? 13 : 11,
               fontWeight: FontWeight.w800,
-              color: color,
+              color: fgColor,
             ),
           ),
           const SizedBox(height: 2),
@@ -699,7 +712,7 @@ class _PodiumColumn extends StatelessWidget {
             style: TextStyle(
               fontSize: isWinner ? 12 : 10,
               fontWeight: FontWeight.w600,
-              color: color.withOpacity(0.65),
+              color: fgColor.withValues(alpha: isDark ? 0.75 : 0.92),
             ),
           ),
           const SizedBox(height: 6),
@@ -711,15 +724,19 @@ class _PodiumColumn extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  color.withOpacity(isWinner ? 0.22 : 0.12),
-                  color.withOpacity(0.05),
+                  color.withValues(
+                    alpha: isDark ? (isWinner ? 0.22 : 0.12) : (isWinner ? 0.28 : 0.20),
+                  ),
+                  color.withValues(alpha: isDark ? 0.05 : 0.08),
                 ],
               ),
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(12),
               ),
               border: Border.all(
-                color: color.withOpacity(isWinner ? 0.38 : 0.20),
+                color: fgColor.withValues(
+                  alpha: isDark ? (isWinner ? 0.38 : 0.20) : (isWinner ? 0.40 : 0.28),
+                ),
                 width: isWinner ? 1.5 : 1.0,
               ),
             ),
@@ -729,7 +746,7 @@ class _PodiumColumn extends StatelessWidget {
                 style: TextStyle(
                   fontSize: isWinner ? 44 : 32,
                   fontWeight: FontWeight.w900,
-                  color: color.withOpacity(0.16),
+                  color: fgColor.withValues(alpha: isDark ? 0.16 : 0.26),
                 ),
               ),
             ),
@@ -795,6 +812,7 @@ class _YourResultCard extends StatelessWidget {
       child: Column(
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 'YOUR RESULT',
@@ -805,24 +823,28 @@ class _YourResultCard extends StatelessWidget {
                   color: rankTextColor.withOpacity(0.8),
                 ),
               ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: rankColor.withOpacity(isDark ? 0.12 : 0.18),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  tagline,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? rankTextColor
-                        : rankTextColor.withOpacity(0.9),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: rankColor.withOpacity(isDark ? 0.12 : 0.18),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    tagline,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isDark
+                          ? rankTextColor
+                          : rankTextColor.withOpacity(0.9),
+                    ),
                   ),
                 ),
               ),
@@ -843,7 +865,7 @@ class _YourResultCard extends StatelessWidget {
               _ResultStat(
                 value: '${entry.totalScore}',
                 label: 'Total Score',
-                color: AppConfig.primaryColor,
+                color: AppConfig.accentOnSurface(isDark, AppConfig.primaryColor),
                 big: false,
                 isDark: isDark,
               ),
@@ -957,10 +979,13 @@ class _FullLeaderboardSectionState extends State<_FullLeaderboardSection> {
                   children: [
                     Text(
                       _expanded ? 'Show less' : 'Show all',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: AppConfig.primaryColor,
+                        color: AppConfig.accentOnSurface(
+                          widget.isDark,
+                          AppConfig.primaryColor,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -968,7 +993,10 @@ class _FullLeaderboardSectionState extends State<_FullLeaderboardSection> {
                       _expanded
                           ? Icons.keyboard_arrow_up_rounded
                           : Icons.keyboard_arrow_down_rounded,
-                      color: AppConfig.primaryColor,
+                      color: AppConfig.accentOnSurface(
+                        widget.isDark,
+                        AppConfig.primaryColor,
+                      ),
                       size: 18,
                     ),
                   ],
@@ -1030,6 +1058,8 @@ class _LeaderRow extends StatelessWidget {
             AppConfig.rankBronze,
           ][entry.rank - 1]
         : AppConfig.mutedTextColor(isDark);
+    final rowFgColor = AppConfig.accentOnSurface(isDark, rowColor);
+    final youFgColor = AppConfig.accentOnSurface(isDark, AppConfig.rankGold);
 
     final initial = entry.fullName.isNotEmpty
         ? entry.fullName[0].toUpperCase()
@@ -1039,16 +1069,16 @@ class _LeaderRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
         color: isYou
-            ? AppConfig.rankGold.withOpacity(isDark ? 0.07 : 0.12)
+            ? AppConfig.rankGold.withValues(alpha: isDark ? 0.07 : 0.14)
             : entry.rank <= 3 && entry.rank >= 1
-            ? rowColor.withOpacity(isDark ? 0.05 : 0.08)
+            ? rowColor.withValues(alpha: isDark ? 0.05 : 0.12)
             : AppConfig.cardColor(isDark),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isYou
-              ? AppConfig.rankGold.withOpacity(0.25)
+              ? youFgColor.withValues(alpha: isDark ? 0.25 : 0.42)
               : entry.rank <= 3 && entry.rank >= 1
-              ? rowColor.withOpacity(0.15)
+              ? rowFgColor.withValues(alpha: isDark ? 0.15 : 0.26)
               : AppConfig.subtleOverlay(isDark),
         ),
       ),
@@ -1069,7 +1099,7 @@ class _LeaderRow extends StatelessWidget {
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: isYou
-                          ? AppConfig.rankGold
+                          ? youFgColor
                           : AppConfig.mutedTextColor(isDark),
                     ),
                   ),
@@ -1080,9 +1110,11 @@ class _LeaderRow extends StatelessWidget {
             height: 32,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: rowColor.withOpacity(isYou ? 0.15 : 0.08),
+              color: rowColor.withValues(alpha: isYou ? 0.18 : 0.12),
               border: Border.all(
-                color: rowColor.withOpacity(isYou ? 0.4 : 0.2),
+                color: rowFgColor.withValues(
+                  alpha: isDark ? (isYou ? 0.4 : 0.2) : (isYou ? 0.5 : 0.35),
+                ),
               ),
             ),
             child: Center(
@@ -1091,7 +1123,7 @@ class _LeaderRow extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: rowColor,
+                  color: rowFgColor,
                 ),
               ),
             ),
@@ -1104,7 +1136,7 @@ class _LeaderRow extends StatelessWidget {
                 fontSize: 14,
                 fontWeight: isYou ? FontWeight.w800 : FontWeight.w500,
                 color: isYou
-                    ? AppConfig.rankGold
+                    ? youFgColor
                     : AppConfig.bodyTextColor(isDark),
               ),
             ),
@@ -1118,7 +1150,7 @@ class _LeaderRow extends StatelessWidget {
                   fontSize: 15,
                   fontWeight: FontWeight.w900,
                   color: isYou
-                      ? AppConfig.rankGold
+                      ? youFgColor
                       : AppConfig.bodyTextColor(isDark),
                 ),
               ),
