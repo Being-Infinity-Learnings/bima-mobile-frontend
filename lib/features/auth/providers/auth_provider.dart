@@ -233,8 +233,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> completeProfile({
     required String fullName,
     required String gender,
-    required String collegeName,
-    required String rollNumber,
+    String? collegeName,
+    String? rollNumber,
     required String email,
   }) async {
     state = state.copyWith(isLoading: true);
@@ -315,8 +315,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> updateProfile({
     required String fullName,
     required String gender,
-    required String collegeName,
-    required String rollNumber,
+    String? collegeName,
+    String? rollNumber,
     required String email,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);

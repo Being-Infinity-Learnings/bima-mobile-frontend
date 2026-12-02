@@ -11,8 +11,8 @@ class UserModel {
   final String fullName;
   final String gender;
 
-  final String collegeName;
-  final String rollNumber;
+  final String? collegeName;
+  final String? rollNumber;
 
   final String role;
 
@@ -33,8 +33,8 @@ class UserModel {
     required this.phone,
     required this.fullName,
     required this.gender,
-    required this.collegeName,
-    required this.rollNumber,
+    this.collegeName,
+    this.rollNumber,
     required this.role,
     required this.approved,
     required this.blocked,
@@ -44,6 +44,12 @@ class UserModel {
 
   /// Creates a [UserModel] from the JSON payload returned by the backend.
   factory UserModel.fromJson(Map<String, dynamic> json) {
+    String? nonEmpty(dynamic value) {
+      if (value is! String) return null;
+      final trimmed = value.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    }
+
     return UserModel(
       id: json['id'],
       firebaseUid: json['firebaseUid'],
@@ -51,8 +57,8 @@ class UserModel {
       phone: json['phone'],
       fullName: json['fullName'],
       gender: json['gender'],
-      collegeName: json['collegeName'],
-      rollNumber: json['rollNumber'],
+      collegeName: nonEmpty(json['collegeName']),
+      rollNumber: nonEmpty(json['rollNumber']),
       role: json['role'],
       approved: json['approved'],
       blocked: json['blocked'],

@@ -31,6 +31,8 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
 
   String? _selectedGender;
 
+  bool _isCollegeStudent = false;
+
   @override
   void initState() {
     super.initState();
@@ -84,8 +86,8 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
         .completeProfile(
           fullName: _nameCtrl.text.trim(),
           gender: _selectedGender!,
-          collegeName: _collegeCtrl.text.trim(),
-          rollNumber: _rollCtrl.text.trim(),
+          collegeName: _isCollegeStudent ? _collegeCtrl.text.trim() : null,
+          rollNumber: _isCollegeStudent ? _rollCtrl.text.trim() : null,
           email: _emailCtrl.text.trim(),
         );
   }
@@ -271,39 +273,99 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
 
                             const SizedBox(height: 18),
 
-                            // College Name
-                            TextFormField(
-                              controller: _collegeCtrl,
-                              textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(
-                                labelText: 'College Name',
-                                prefixIcon: Icon(Icons.school_outlined),
+                            // College student toggle
+                            Material(
+                              color: AppConfig.inputFillColor(isDark),
+                              borderRadius: BorderRadius.circular(18),
+                              child: CheckboxListTile(
+                                value: _isCollegeStudent,
+                                onChanged: (checked) {
+                                  setState(() {
+                                    _isCollegeStudent = checked ?? false;
+                                    if (!_isCollegeStudent) {
+                                      _collegeCtrl.clear();
+                                      _rollCtrl.clear();
+                                    }
+                                  });
+                                  _clearError();
+                                },
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                activeColor: AppConfig.primaryColor,
+                                checkColor: AppConfig.bodyTextLight,
+                                title: Text(
+                                  'I am a college student',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
                               ),
-                              validator: (value) {
-                                if (value == null || value.trim().isEmpty) {
-                                  return 'College name is required';
-                                }
-                                return null;
-                              },
                             ),
 
-                            const SizedBox(height: 18),
+                            AnimatedSize(
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              alignment: Alignment.topCenter,
+                              child: _isCollegeStudent
+                                  ? Column(
+                                      children: [
+                                        const SizedBox(height: 18),
 
-                            // Roll Number
-                            TextFormField(
-                              controller: _rollCtrl,
-                              textCapitalization: TextCapitalization.characters,
-                              decoration: const InputDecoration(
-                                labelText: 'Roll Number',
-                                prefixIcon: Icon(Icons.badge_outlined),
-                                hintText: 'e.g. 2022CSE042',
-                              ),
-                              validator: (value) {
-                                if (value == null || value.trim().isEmpty) {
-                                  return 'Roll number is required';
-                                }
-                                return null;
-                              },
+                                        // College Name
+                                        TextFormField(
+                                          controller: _collegeCtrl,
+                                          textCapitalization:
+                                              TextCapitalization.words,
+                                          decoration: const InputDecoration(
+                                            labelText: 'College Name',
+                                            prefixIcon: Icon(
+                                              Icons.school_outlined,
+                                            ),
+                                          ),
+                                          validator: (value) {
+                                            if (!_isCollegeStudent) return null;
+                                            if (value == null ||
+                                                value.trim().isEmpty) {
+                                              return 'College name is required';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+
+                                        const SizedBox(height: 18),
+
+                                        // Roll Number
+                                        TextFormField(
+                                          controller: _rollCtrl,
+                                          textCapitalization:
+                                              TextCapitalization.characters,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Roll Number',
+                                            prefixIcon: Icon(
+                                              Icons.badge_outlined,
+                                            ),
+                                            hintText: 'e.g. 2022CSE042',
+                                          ),
+                                          validator: (value) {
+                                            if (!_isCollegeStudent) return null;
+                                            if (value == null ||
+                                                value.trim().isEmpty) {
+                                              return 'Roll number is required';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ],
+                                    )
+                                  : const SizedBox(width: double.infinity),
                             ),
 
                             const SizedBox(height: 18),

@@ -21,6 +21,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _rollCtrl;
 
   String? _selectedGender;
+  bool _isCollegeStudent = false;
 
   // Track whether the form has been changed from the original values
   bool _hasChanges = false;
@@ -31,9 +32,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final user = ref.read(authProvider).user!;
     _nameCtrl = TextEditingController(text: user.fullName);
     _emailCtrl = TextEditingController(text: user.email ?? '');
-    _collegeCtrl = TextEditingController(text: user.collegeName);
-    _rollCtrl = TextEditingController(text: user.rollNumber);
+    _collegeCtrl = TextEditingController(text: user.collegeName ?? '');
+    _rollCtrl = TextEditingController(text: user.rollNumber ?? '');
     _selectedGender = user.gender;
+    _isCollegeStudent =
+        (user.collegeName?.isNotEmpty ?? false) ||
+        (user.rollNumber?.isNotEmpty ?? false);
 
     // Listen for changes to enable the save button
     for (final ctrl in [_nameCtrl, _emailCtrl, _collegeCtrl, _rollCtrl]) {
@@ -43,11 +47,18 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   void _onFieldChanged() {
     final user = ref.read(authProvider).user!;
+    final trimmedCollege = _collegeCtrl.text.trim();
+    final trimmedRoll = _rollCtrl.text.trim();
+    final effectiveCollege =
+        (_isCollegeStudent && trimmedCollege.isNotEmpty) ? trimmedCollege : null;
+    final effectiveRoll =
+        (_isCollegeStudent && trimmedRoll.isNotEmpty) ? trimmedRoll : null;
+
     final changed =
         _nameCtrl.text.trim() != user.fullName ||
         _emailCtrl.text.trim() != (user.email ?? '') ||
-        _collegeCtrl.text.trim() != user.collegeName ||
-        _rollCtrl.text.trim() != user.rollNumber ||
+        effectiveCollege != user.collegeName ||
+        effectiveRoll != user.rollNumber ||
         _selectedGender != user.gender;
 
     if (changed != _hasChanges) {
@@ -90,8 +101,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             fullName: _nameCtrl.text.trim(),
             email: _emailCtrl.text.trim(),
             gender: _selectedGender!,
-            collegeName: _collegeCtrl.text.trim(),
-            rollNumber: _rollCtrl.text.trim(),
+            collegeName: _isCollegeStudent ? _collegeCtrl.text.trim() : null,
+            rollNumber: _isCollegeStudent ? _rollCtrl.text.trim() : null,
           );
 
       if (!mounted) return;
@@ -330,62 +341,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                         return null;
                                       },
                                     ),
-                                    isLast: true,
-                                  ),
-                                ],
-                              ),
-
-                              const SizedBox(height: 24),
-
-                              _SectionLabel(
-                                label: 'ACADEMIC INFO',
-                                isDark: isDark,
-                              ),
-                              const SizedBox(height: 14),
-
-                              _InputCard(
-                                isDark: isDark,
-                                children: [
-                                  _FieldRow(
-                                    isDark: isDark,
-                                    icon: Icons.school_outlined,
-                                    iconColor: AppConfig.accentGold,
-                                    label: 'College',
-                                    child: TextFormField(
-                                      controller: _collegeCtrl,
-                                      textCapitalization:
-                                          TextCapitalization.words,
-                                      style: _inputStyle(isDark),
-                                      decoration: _inputDecoration(
-                                        isDark,
-                                        hint: 'Your college name',
-                                      ),
-                                      validator: (v) =>
-                                          (v == null || v.trim().isEmpty)
-                                          ? 'College name is required'
-                                          : null,
-                                    ),
-                                    isLast: false,
-                                  ),
-                                  _FieldRow(
-                                    isDark: isDark,
-                                    icon: Icons.badge_outlined,
-                                    iconColor: AppConfig.accentCoral,
-                                    label: 'Roll Number',
-                                    child: TextFormField(
-                                      controller: _rollCtrl,
-                                      textCapitalization:
-                                          TextCapitalization.characters,
-                                      style: _inputStyle(isDark),
-                                      decoration: _inputDecoration(
-                                        isDark,
-                                        hint: 'e.g. 2022CSE042',
-                                      ),
-                                      validator: (v) =>
-                                          (v == null || v.trim().isEmpty)
-                                          ? 'Roll number is required'
-                                          : null,
-                                    ),
                                     isLast: false,
                                   ),
                                   _FieldRow(
@@ -430,6 +385,110 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                     ),
                                     isLast: true,
                                   ),
+                                ],
+                              ),
+
+                              const SizedBox(height: 24),
+
+                              _SectionLabel(
+                                label: 'ACADEMIC INFO',
+                                isDark: isDark,
+                              ),
+                              const SizedBox(height: 14),
+
+                              _InputCard(
+                                isDark: isDark,
+                                children: [
+                                  CheckboxListTile(
+                                    value: _isCollegeStudent,
+                                    onChanged: (checked) {
+                                      setState(() {
+                                        _isCollegeStudent = checked ?? false;
+                                        if (!_isCollegeStudent) {
+                                          _collegeCtrl.clear();
+                                          _rollCtrl.clear();
+                                        }
+                                      });
+                                      _onFieldChanged();
+                                    },
+                                    controlAffinity:
+                                        ListTileControlAffinity.leading,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 4,
+                                    ),
+                                    activeColor: AppConfig.primaryColor,
+                                    checkColor: AppConfig.bodyTextLight,
+                                    title: Text(
+                                      'I am a college student',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppConfig.bodyTextColor(isDark),
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      'Display college name and roll number',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppConfig.mutedTextColor(isDark),
+                                      ),
+                                    ),
+                                  ),
+                                  if (_isCollegeStudent) ...[
+                                    Divider(
+                                      height: 1,
+                                      indent: 16,
+                                      endIndent: 16,
+                                      color: AppConfig.borderColor(isDark),
+                                    ),
+                                    _FieldRow(
+                                      isDark: isDark,
+                                      icon: Icons.school_outlined,
+                                      iconColor: AppConfig.accentGold,
+                                      label: 'College',
+                                      child: TextFormField(
+                                        controller: _collegeCtrl,
+                                        textCapitalization:
+                                            TextCapitalization.words,
+                                        style: _inputStyle(isDark),
+                                        decoration: _inputDecoration(
+                                          isDark,
+                                          hint: 'Your college name',
+                                        ),
+                                        validator: (v) {
+                                          if (!_isCollegeStudent) return null;
+                                          return (v == null || v.trim().isEmpty)
+                                              ? 'College name is required'
+                                              : null;
+                                        },
+                                      ),
+                                      isLast: false,
+                                    ),
+                                    _FieldRow(
+                                      isDark: isDark,
+                                      icon: Icons.badge_outlined,
+                                      iconColor: AppConfig.accentCoral,
+                                      label: 'Roll Number',
+                                      child: TextFormField(
+                                        controller: _rollCtrl,
+                                        textCapitalization:
+                                            TextCapitalization.characters,
+                                        style: _inputStyle(isDark),
+                                        decoration: _inputDecoration(
+                                          isDark,
+                                          hint: 'e.g. 2022CSE042',
+                                        ),
+                                        validator: (v) {
+                                          if (!_isCollegeStudent) return null;
+                                          return (v == null || v.trim().isEmpty)
+                                              ? 'Roll number is required'
+                                              : null;
+                                        },
+                                      ),
+                                      isLast: true,
+                                    ),
+                                  ],
                                 ],
                               ),
 
@@ -576,7 +635,11 @@ class _FieldRow extends StatelessWidget {
                   color: iconColor.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 18, color: iconColor),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: AppConfig.accentOnSurface(isDark, iconColor),
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
