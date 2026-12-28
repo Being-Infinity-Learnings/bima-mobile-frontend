@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../data/quiz_models.dart';
 import '../providers/quiz_providers.dart';
+import 'quiz_connection_panel.dart';
 import '../../../config/app_config.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 
@@ -120,7 +120,9 @@ class _QuizLobbyScreenState extends ConsumerState<QuizLobbyScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final quizAsync = ref.watch(myQuizDetailProvider(widget.quizId));
+    final quizDetail = ref
+        .watch(myQuizDetailProvider(widget.quizId))
+        .valueOrNull;
     final quizState = ref.watch(quizRuntimeControllerProvider(widget.quizId));
 
     // `primaryColor` (lime) is tuned for dark backgrounds and reads as
@@ -129,12 +131,17 @@ class _QuizLobbyScreenState extends ConsumerState<QuizLobbyScreen>
     final accent = AppConfig.accentOnSurface(isDark, AppConfig.primaryColor);
 
     final phaseEndsAt =
-        quizState.runtime?.phaseEndsAt ?? quizAsync.value?.runtime?.phaseEndsAt;
+        quizState.runtime?.phaseEndsAt ?? quizDetail?.runtime?.phaseEndsAt;
     final remaining = phaseEndsAt == null
         ? Duration.zero
         : phaseEndsAt.difference(_serverNow()).isNegative
         ? Duration.zero
         : phaseEndsAt.difference(_serverNow());
+    final showRetry =
+        quizState.connectionStatus == SocketConnectionStatus.error ||
+        quizState.connectionStatus == SocketConnectionStatus.disconnected ||
+        (quizState.connectionStatus == SocketConnectionStatus.connecting &&
+            quizState.runtime != null);
     final connectedUsers = quizState.runtime?.connectedUsers ?? 0;
 
     return Scaffold(
@@ -166,23 +173,8 @@ class _QuizLobbyScreenState extends ConsumerState<QuizLobbyScreen>
                 ),
 
                 Expanded(
-                  child:
-                      quizState.connectionStatus == SocketConnectionStatus.error
-                      ? Center(
-                          child: _ErrorState(
-                            message:
-                                quizState.connectionError ??
-                                'Something went wrong.',
-                            isDark: isDark,
-                            onRetry: () => ref
-                                .read(
-                                  quizRuntimeControllerProvider(
-                                    widget.quizId,
-                                  ).notifier,
-                                )
-                                .connectAndJoin(),
-                          ),
-                        )
+                  child: showRetry
+                      ? QuizConnectionPanel(quizId: widget.quizId)
                       : SingleChildScrollView(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 24,
@@ -217,7 +209,7 @@ class _QuizLobbyScreenState extends ConsumerState<QuizLobbyScreen>
                               const SizedBox(height: 16),
 
                               Text(
-                                quizAsync.value?.title ?? 'Quiz',
+                                quizDetail?.title ?? 'Quiz',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 28,
@@ -229,10 +221,9 @@ class _QuizLobbyScreenState extends ConsumerState<QuizLobbyScreen>
 
                               const SizedBox(height: 10),
 
-                              if ((quizAsync.value?.description ?? '')
-                                  .isNotEmpty)
+                              if ((quizDetail?.description ?? '').isNotEmpty)
                                 Text(
-                                  quizAsync.value!.description!,
+                                  quizDetail!.description!,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 14,
@@ -277,7 +268,7 @@ class _QuizLobbyScreenState extends ConsumerState<QuizLobbyScreen>
                                   _InfoChip(
                                     icon: Icons.help_outline_rounded,
                                     label:
-                                        '${quizAsync.value?.questionCount ?? "…"} Questions',
+                                        '${quizDetail?.questionCount ?? "…"} Questions',
                                     color: AppConfig.accentOnSurface(
                                       isDark,
                                       AppConfig.quizAnswerColors[0],
@@ -366,53 +357,6 @@ class _ConnectionPill extends StatelessWidget {
               color: color,
               letterSpacing: 0.5,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  final String message;
-  final bool isDark;
-  final VoidCallback onRetry;
-
-  const _ErrorState({
-    required this.message,
-    required this.isDark,
-    required this.onRetry,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.error_outline_rounded,
-            size: 48,
-            color: AppConfig.errorColor,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              color: AppConfig.mutedTextColor(isDark),
-            ),
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton(
-            onPressed: onRetry,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppConfig.primaryColor,
-              foregroundColor: AppConfig.bodyTextLight,
-            ),
-            child: const Text('Retry'),
           ),
         ],
       ),

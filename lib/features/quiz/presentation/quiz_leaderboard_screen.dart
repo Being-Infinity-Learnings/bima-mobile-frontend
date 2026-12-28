@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/quiz_models.dart';
 import '../providers/quiz_providers.dart';
+import 'quiz_connection_panel.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../config/app_config.dart';
 import '../../../shared/widgets/shared_widgets.dart';
@@ -138,9 +139,7 @@ class _QuizLeaderboardScreenState extends ConsumerState<QuizLeaderboardScreen>
     if (quizState.connectionStatus != SocketConnectionStatus.connected) {
       return Scaffold(
         backgroundColor: AppConfig.scaffoldColor(isDark),
-        body: const Center(
-          child: CircularProgressIndicator(color: AppConfig.primaryColor),
-        ),
+        body: QuizConnectionPanel(quizId: widget.quizId),
       );
     }
 

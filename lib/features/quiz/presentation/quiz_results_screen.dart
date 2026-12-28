@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../data/quiz_models.dart';
 import '../providers/quiz_providers.dart';
+import 'quiz_connection_panel.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../config/app_config.dart';
 import '../../../shared/widgets/shared_widgets.dart';
@@ -213,13 +214,10 @@ class _QuizResultsScreenState extends ConsumerState<QuizResultsScreen>
     final myName = ref.watch(authProvider).user?.fullName ?? 'You';
 
     if (quizState.connectionStatus != SocketConnectionStatus.connected &&
-        quizState.leaderboard.isEmpty &&
         quizState.myFinalResult == null) {
       return Scaffold(
         backgroundColor: AppConfig.scaffoldColor(isDark),
-        body: const Center(
-          child: CircularProgressIndicator(color: AppConfig.primaryColor),
-        ),
+        body: QuizConnectionPanel(quizId: widget.quizId),
       );
     }
 

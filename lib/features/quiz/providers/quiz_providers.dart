@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' show Random;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 
 /// Riverpod providers for the quiz feature.
 ///
@@ -150,15 +152,156 @@ class QuizRuntimeState {
 }
 
 class QuizRuntimeController extends StateNotifier<QuizRuntimeState> {
-  QuizRuntimeController(this._quizId, this._repository)
-    : super(const QuizRuntimeState());
+  QuizRuntimeController(
+    this._quizId,
+    this._repository, {
+    QuizSocketService? socket,
+  }) : _socket = socket ?? QuizSocketService(),
+       super(const QuizRuntimeState());
 
   final String _quizId;
   final QuizRepository _repository;
-  final QuizSocketService _socket = QuizSocketService();
+  final QuizSocketService _socket;
 
   bool _disposed = false;
   Timer? _connectTimeoutTimer;
+
+  AppLifecycleListener? _lifecycle;
+  Timer? _recovery;
+  Timer? _answerTimeout;
+  int _version = -1;
+  int _attempt = 0;
+  final _random = Random();
+  int _retryMs = 1500;
+
+  Duration _retryDelay() {
+    final delay = _retryMs + _random.nextInt(400);
+    _retryMs = (_retryMs * 2).clamp(1500, 6000);
+    return Duration(milliseconds: delay);
+  }
+
+  bool _accept(JsonMap payload) {
+    if (payload['quizId'] != null && payload['quizId'] != _quizId) return false;
+    final version = payload['version'] as int? ?? -1;
+    if (version < _version) return false;
+    _version = version;
+    return true;
+  }
+
+  void _resync() {
+    if (_disposed || _lifecycle == null) return;
+    _answerTimeout?.cancel();
+    _recovery?.cancel();
+    if (_socket.isConnected) {
+      _socket.joinQuiz(_quizId);
+      // A half-open socket can report connected but never acknowledge.
+      _recovery = Timer(const Duration(seconds: 4), () {
+        _connectionFailed(
+          'The quiz server didn’t respond. Check your connection and retry.',
+        );
+      });
+    } else {
+      _reconnect();
+    }
+  }
+
+  void retryConnection() {
+    if (_disposed ||
+        _lifecycle == null ||
+        state.connectionStatus == SocketConnectionStatus.connecting ||
+        state.connectionStatus == SocketConnectionStatus.connected) {
+      return;
+    }
+    _reconnect();
+  }
+
+  void _reconnect() {
+    if (_disposed || _lifecycle == null) return;
+    // Ignore callbacks from the old socket before disconnecting it.
+    _attempt++;
+    _answerTimeout?.cancel();
+    _socket.disconnect();
+    state = state.copyWith(
+      connectionStatus: SocketConnectionStatus.disconnected,
+    );
+    unawaited(connectAndJoin());
+  }
+
+  void _connectionFailed([String? message]) {
+    if (_disposed || _lifecycle == null) return;
+    _clearConnectTimeout();
+    _answerTimeout?.cancel();
+    _recovery?.cancel();
+    state = state.copyWith(
+      connectionStatus: message == null
+          ? SocketConnectionStatus.disconnected
+          : SocketConnectionStatus.error,
+      connectionError: message,
+      clearConnectionError: message == null,
+    );
+    if (state.phase != QuizPhase.completed || state.myFinalResult == null) {
+      _recovery = Timer(const Duration(seconds: 3), retryConnection);
+    }
+  }
+
+  void _applySnapshot(JsonMap payload) {
+    if (!_accept(payload)) return;
+    _clearConnectTimeout();
+    _answerTimeout?.cancel();
+    _recovery?.cancel();
+    final runtime = RuntimeState.fromJson(payload);
+    final newQuestion =
+        runtime.phase == QuizPhase.question &&
+        runtime.question?.id != state.answeredForQuestionId;
+    final options = payload['selectedOptionIds'] as List?;
+    final restored = options != null && options.isNotEmpty;
+    final unconfirmed =
+        payload.containsKey('selectedOptionIds') &&
+        (state.submissionStatus == SubmissionStatus.pending ||
+            state.submissionStatus == SubmissionStatus.error) &&
+        !restored;
+    state = state.copyWith(
+      runtime: runtime,
+      connectionStatus: SocketConnectionStatus.connected,
+      clearConnectionError: true,
+      clearSelectedOptionId: newQuestion && !restored,
+      selectedOptionId: restored ? options.first as String : null,
+      submissionStatus: restored
+          ? SubmissionStatus.submitted
+          : newQuestion || unconfirmed
+          ? SubmissionStatus.none
+          : null,
+      clearSubmissionError: newQuestion || restored || unconfirmed,
+      clearQuestionResult: newQuestion,
+      answeredForQuestionId: runtime.question?.id,
+    );
+    if (runtime.phase == QuizPhase.completed && state.myFinalResult != null) {
+      return;
+    }
+    final deadline =
+        payload['nextDeadline'] as int? ??
+        runtime.phaseEndsAt?.millisecondsSinceEpoch;
+    final remaining =
+        (deadline ?? 0) - state.estimatedServerNow().millisecondsSinceEpoch;
+    if (remaining > 0) _retryMs = 1500;
+    _recovery = Timer(
+      remaining > 0
+          ? Duration(milliseconds: remaining + 750 + _random.nextInt(400))
+          : _retryDelay(),
+      _resync,
+    );
+  }
+
+  void _stopRecovery() {
+    _attempt++;
+    _version = -1;
+    _retryMs = 1500;
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _answerTimeout?.cancel();
+    _recovery?.cancel();
+    _clearConnectTimeout();
+  }
 
   void _clearConnectTimeout() {
     _connectTimeoutTimer?.cancel();
@@ -170,10 +313,8 @@ class QuizRuntimeController extends StateNotifier<QuizRuntimeState> {
     _connectTimeoutTimer = Timer(const Duration(seconds: 12), () {
       if (_disposed) return;
       if (state.connectionStatus == SocketConnectionStatus.connecting) {
-        state = state.copyWith(
-          connectionStatus: SocketConnectionStatus.error,
-          connectionError:
-              'Connection timed out. Check your network and try again.',
+        _connectionFailed(
+          'Connection timed out. Check your internet connection and retry.',
         );
       }
     });
@@ -188,102 +329,85 @@ class QuizRuntimeController extends StateNotifier<QuizRuntimeState> {
       return;
     }
 
+    _lifecycle ??= AppLifecycleListener(onResume: _resync);
+    _recovery?.cancel();
+    final attempt = ++_attempt;
     state = state.copyWith(
       connectionStatus: SocketConnectionStatus.connecting,
       clearConnectionError: true,
     );
     _startConnectTimeout();
 
-    final token = await _repository.getSocketToken();
-    if (_disposed) return;
-
+    bool active() => !_disposed && attempt == _attempt;
+    String? token;
+    try {
+      token = await _repository.getSocketToken();
+    } catch (_) {
+      if (active()) _connectionFailed();
+      return;
+    }
+    if (!active()) return;
     if (token == null) {
-      _clearConnectTimeout();
-      state = state.copyWith(
-        connectionStatus: SocketConnectionStatus.error,
-        connectionError: 'You need to be signed in to join this quiz.',
-      );
+      _connectionFailed('You need to be signed in to join this quiz.');
       return;
     }
 
     _socket.connect(
       token: token,
       onConnect: () {
-        if (_disposed) return;
-        _socket.joinQuiz(_quizId);
+        if (active()) _resync();
       },
-      onConnectError: (message) {
-        if (_disposed) return;
-        _clearConnectTimeout();
-        state = state.copyWith(
-          connectionStatus: SocketConnectionStatus.error,
-          connectionError: message,
-        );
+      onConnectError: (_) {
+        if (active()) _connectionFailed();
       },
       onDisconnect: () {
-        if (_disposed) return;
-        _clearConnectTimeout();
-        if (state.connectionStatus == SocketConnectionStatus.connected) {
-          state = state.copyWith(
-            connectionStatus: SocketConnectionStatus.disconnected,
-          );
-        }
+        if (active()) _connectionFailed();
       },
       onQuizJoined: (data) {
-        if (_disposed) return;
+        if (!active()) return;
         if (data['success'] == false) {
-          state = state.copyWith(
-            connectionStatus: SocketConnectionStatus.error,
-            connectionError:
-                data['message'] as String? ?? 'Could not join quiz.',
+          _connectionFailed(
+            data['message'] as String? ?? 'Could not join this quiz.',
           );
           return;
         }
-        final runtime = RuntimeState.fromJson(
-          data['data'] as Map<String, dynamic>,
-        );
-        _clearConnectTimeout();
-        state = state.copyWith(
-          connectionStatus: SocketConnectionStatus.connected,
-          runtime: runtime,
-        );
-        _resetPerQuestionStateIfNeeded(runtime);
+        _applySnapshot(data['data'] as JsonMap);
       },
       onJoinQuizError: (data) {
-        if (_disposed) return;
-        _clearConnectTimeout();
-        state = state.copyWith(
-          connectionStatus: SocketConnectionStatus.error,
-          connectionError:
-              data['message'] as String? ?? 'Could not join this quiz.',
-        );
+        if (active()) {
+          _connectionFailed(
+            data['message'] as String? ?? 'Could not join this quiz.',
+          );
+        }
       },
       onRuntimeUpdated: (data) {
-        if (_disposed) return;
+        if (!active()) return;
         if (data['data'] == null) return;
-        final runtime = RuntimeState.fromJson(
-          data['data'] as Map<String, dynamic>,
-        );
-        state = state.copyWith(runtime: runtime);
-        _resetPerQuestionStateIfNeeded(runtime);
+        _applySnapshot(data['data'] as JsonMap);
       },
       onLeaderboardUpdated: (data) {
-        if (_disposed) return;
+        if (!active()) return;
         final payload = data['data'] as Map<String, dynamic>?;
-        final list = (payload?['leaderboard'] as List?) ?? [];
+        if (payload == null || !_accept(payload)) return;
+        final list = (payload['leaderboard'] as List?) ?? [];
         state = state.copyWith(
           leaderboard: list
               .map((e) => LeaderboardEntry.fromJson(e as Map<String, dynamic>))
               .toList(),
           totalParticipants:
-              (payload?['totalParticipants'] as num?)?.toInt() ??
+              (payload['totalParticipants'] as num?)?.toInt() ??
               state.totalParticipants,
         );
       },
       onQuestionResults: (data) {
-        if (_disposed) return;
+        if (!active()) return;
         final payload = data['data'] as Map<String, dynamic>?;
-        if (payload == null) return;
+        if (payload == null || !_accept(payload)) return;
+        if (state.phase == QuizPhase.question) {
+          _recovery?.cancel();
+          _recovery = Timer(const Duration(seconds: 3), _resync);
+        }
+        _answerTimeout?.cancel();
         final questionResult = QuestionResult.fromJson(payload);
         state = state.copyWith(
           myQuestionResult: questionResult,
@@ -291,43 +415,44 @@ class QuizRuntimeController extends StateNotifier<QuizRuntimeState> {
         );
       },
       onFinalResults: (data) {
-        if (_disposed) return;
+        if (!active()) return;
         final payload = data['data'] as Map<String, dynamic>?;
-        if (payload == null) return;
+        if (payload == null || !_accept(payload)) return;
+        _recovery?.cancel();
+        if (state.phase != QuizPhase.completed &&
+            state.phase != QuizPhase.results) {
+          _recovery = Timer(const Duration(seconds: 2), _resync);
+        }
         final finalResult = FinalResult.fromJson(payload);
         state = state.copyWith(
           myFinalResult: finalResult,
           totalParticipants: finalResult.totalParticipants,
         );
       },
-      onAnswerSubmitted: () {
-        if (_disposed) return;
+      onAnswerSubmitted: (data) {
+        if (!active() ||
+            (data['questionId'] != null &&
+                data['questionId'] != state.answeredForQuestionId)) {
+          return;
+        }
+        _answerTimeout?.cancel();
         state = state.copyWith(submissionStatus: SubmissionStatus.submitted);
       },
-      onAnswerSubmissionError: (message) {
-        if (_disposed) return;
+      onAnswerSubmissionError: (data) {
+        if (!active() ||
+            state.submissionStatus == SubmissionStatus.submitted ||
+            (data['questionId'] != null &&
+                data['questionId'] != state.answeredForQuestionId)) {
+          return;
+        }
+        final message = data['message'] as String? ?? 'Could not submit answer';
+        _resync();
         state = state.copyWith(
           submissionStatus: SubmissionStatus.error,
           submissionError: message,
         );
       },
     );
-  }
-
-  /// Clears per-question selection/submission state whenever the active
-  /// question changes (new QUESTION phase, or moving past LEADERBOARD).
-  void _resetPerQuestionStateIfNeeded(RuntimeState runtime) {
-    if (runtime.phase == QuizPhase.question && runtime.question != null) {
-      if (state.answeredForQuestionId != runtime.question!.id) {
-        state = state.copyWith(
-          clearSelectedOptionId: true,
-          submissionStatus: SubmissionStatus.none,
-          clearSubmissionError: true,
-          clearQuestionResult: true,
-          answeredForQuestionId: runtime.question!.id,
-        );
-      }
-    }
   }
 
   void selectOption(String optionId) {
@@ -342,6 +467,17 @@ class QuizRuntimeController extends StateNotifier<QuizRuntimeState> {
   }
 
   void submitSelectedAnswer() {
+    if (state.connectionStatus != SocketConnectionStatus.connected) return;
+    if (!_socket.isConnected) {
+      _connectionFailed();
+      return;
+    }
+    final deadline = state.runtime?.phaseEndsAt;
+    if (state.phase != QuizPhase.question ||
+        state.myQuestionResult != null ||
+        (deadline != null && !state.estimatedServerNow().isBefore(deadline))) {
+      return;
+    }
     final questionId = state.runtime?.question?.id;
     final selected = state.selectedOptionId;
     if (questionId == null || selected == null) return;
@@ -351,6 +487,9 @@ class QuizRuntimeController extends StateNotifier<QuizRuntimeState> {
       submissionStatus: SubmissionStatus.pending,
       clearSubmissionError: true,
     );
+    // A dropped acknowledgement must never cause a second submission.
+    // Rejoin to check which answer, if any, the server accepted.
+    _answerTimeout = Timer(const Duration(seconds: 3), _resync);
     _socket.submitAnswer(questionId: questionId, selectedOptionIds: [selected]);
   }
 
@@ -358,7 +497,7 @@ class QuizRuntimeController extends StateNotifier<QuizRuntimeState> {
   /// leaves the quiz flow (back out of the lobby, or finishes on the
   /// results screen) — not on every screen transition within the flow.
   void leaveQuiz() {
-    _clearConnectTimeout();
+    _stopRecovery();
     _socket.disconnect();
     state = const QuizRuntimeState();
   }
@@ -366,7 +505,7 @@ class QuizRuntimeController extends StateNotifier<QuizRuntimeState> {
   @override
   void dispose() {
     _disposed = true;
-    _clearConnectTimeout();
+    _stopRecovery();
     _socket.disconnect();
     super.dispose();
   }
