@@ -40,7 +40,7 @@ class QuizConnectionPanel extends ConsumerWidget {
                   ),
                 const SizedBox(height: 16),
                 Text(
-                  busy ? 'Reconnecting to quiz…' : 'Quiz connection lost',
+                  busy ? 'Reconnecting to quiz…' : 'Connection lost',
                   style: theme.textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
@@ -49,7 +49,7 @@ class QuizConnectionPanel extends ConsumerWidget {
                   busy
                       ? 'Checking the latest quiz state…'
                       : state.connectionError ??
-                            'Check your internet connection. We’ll keep trying automatically.',
+                            'Please check your internet connection and try again.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppConfig.mutedTextColor(isDark)),
                 ),

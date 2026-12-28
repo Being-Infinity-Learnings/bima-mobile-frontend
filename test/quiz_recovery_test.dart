@@ -115,7 +115,11 @@ void main() {
       socket.isConnected = false;
       oldDisconnect();
       await tester.pump();
-      expect(find.text('Quiz connection lost'), findsOneWidget);
+      expect(find.text('Connection lost'), findsOneWidget);
+      expect(
+        find.text('Please check your internet connection and try again.'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Retry'));
       await tester.pump();
       expect(socket.connections, 2);
