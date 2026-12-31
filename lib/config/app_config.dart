@@ -58,7 +58,7 @@ class AppConfig {
   /// Warning style colors for offline / informational banners.
   static const warningColor = Color(0xFFFFD166);
   static const warningLightSurface = Color(0xFFFFFBEB);
-  static const warningAccentDark = Color(0xFFD97706);
+  static const warningAccentDark = Color(0xFFB45309);
 
   /// Error style colors used for validation and error banners.
   static const errorColor = Color(0xFFFF6B6B);
@@ -129,6 +129,35 @@ class AppConfig {
   ];
 
   // ─────────────────────────────────────────────────────────────────────────
+  // Coins & Store
+  // ─────────────────────────────────────────────────────────────────────────
+
+  /// Name of the in-app currency, singular and plural.
+  static const coinName = 'BI Coin';
+  static const coinNamePlural = 'BI Coins';
+
+  /// Coin face gradient, from the highlight to the deep rim.
+  static const coinGoldLight = Color(0xFFFFE28A);
+  static const coinGold = Color(0xFFFFC53D);
+  static const coinGoldDeep = Color(0xFFE8960C);
+
+  /// The engraved mark and inner ring on the coin face.
+  static const coinInk = Color(0xFF7A4A00);
+
+  /// Coin amounts: bright gold on dark surfaces, deep amber on light ones.
+  static Color coinTextColor(bool isDark) =>
+      isDark ? accentGold : warningAccentDark;
+
+  /// Fill for coin pills and the balance card.
+  static Color coinSurfaceColor(bool isDark) => isDark
+      ? accentGold.withValues(alpha: 0.10)
+      : const Color(0xFFFFF5DC);
+
+  /// Border for coin pills and the balance card.
+  static Color coinBorderColor(bool isDark) =>
+      accentGold.withValues(alpha: isDark ? 0.28 : 0.6);
+
+  // ─────────────────────────────────────────────────────────────────────────
   // Helpers
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -191,11 +220,13 @@ class AppConfig {
         base == accentAmber) {
       return warningAccentDark;
     }
-    if (base == rankSilver) return const Color(0xFF6B7280);
+    if (base == rankSilver) return const Color(0xFF4B5563);
     if (base == rankBronze) return const Color(0xFF8A4A1E);
     if (base == primaryColor || base == secondaryColor || base == accentLime) {
       return const Color(0xFF4F7A00);
     }
+    if (base == successColor) return const Color(0xFF15803D);
+    if (base == errorColor) return errorBorderColor;
     // Quiz answer palette — indices A..F.
     if (base == quizAnswerColors[0]) return const Color(0xFF3355D6); // blue
     if (base == quizAnswerColors[1]) return const Color(0xFF6B3FC2); // purple

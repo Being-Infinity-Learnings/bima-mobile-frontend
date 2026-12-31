@@ -2,6 +2,8 @@
 ///
 /// This file contains the state notifier responsible for sign-in, sign-up,
 /// profile completion, and auth status transitions.
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/enums/auth_status.dart';
@@ -231,8 +233,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> completeProfile({
     required String fullName,
     required String gender,
-    required String collegeName,
-    required String rollNumber,
+    String? collegeName,
+    String? rollNumber,
     required String email,
   }) async {
     state = state.copyWith(isLoading: true);
@@ -263,6 +265,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
 
       state = AuthState(status: AuthStatus.authenticated, user: user);
+
+      // Users approved at sign-up skip checkAuth(), so initialize FCM here too.
+      await FcmService.initialize();
     } on DioException catch (e) {
       String message;
 
@@ -310,8 +315,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> updateProfile({
     required String fullName,
     required String gender,
-    required String collegeName,
-    required String rollNumber,
+    String? collegeName,
+    String? rollNumber,
     required String email,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -374,6 +379,37 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  /// Re-fetches the signed-in user's profile in the background, e.g. to pick
+  /// up a new coin balance. The auth status never changes here, and failures
+  /// are ignored so the last known data stays on screen.
+  Future<void> refreshUser() async {
+    final current = state.user;
+    if (state.status != AuthStatus.authenticated || current == null) return;
+
+    try {
+      final fresh = await _repo.getMyProfile();
+
+      // Skip if the user signed out or switched accounts while we waited.
+      if (state.status != AuthStatus.authenticated ||
+          state.user?.id != fresh.id) {
+        return;
+      }
+
+      state = state.copyWith(user: fresh);
+    } catch (e) {
+      debugPrint('[Auth] Background profile refresh failed: $e');
+    }
+  }
+
+  /// Applies a coin balance returned by the server (e.g. after a quiz or a
+  /// redemption) without another `/auth/me` round trip.
+  void setCoinBalance(int balance) {
+    final user = state.user;
+    if (user == null || user.coinBalance == balance) return;
+
+    state = state.copyWith(user: user.copyWith(coinBalance: balance));
+  }
+
   /// Clears any active authentication error message.
   void clearError() {
     if (state.errorMessage == null) {
@@ -383,7 +419,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(clearError: true);
   }
 
-  Future<void> sendOtp(String phoneNumber) async {
+  Future<void> sendOtp(String phoneNumber, {int retryCount = 0}) async {
     state = state.copyWith(isLoading: true, clearError: true);
 
     // Check connectivity before attempting OTP send
@@ -403,7 +439,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
         // Auto-verification handled
       },
 
-      verificationFailed: (e) {
+      verificationFailed: (e) async {
+        // debugPrint('🔥 OTP ERROR CODE: ${e.code}');
+        // debugPrint('🔥 OTP ERROR MESSAGE: ${e.message}');
+
+        // Known iOS Firebase SDK probe race condition (Issue #16672):
+        // On cold launch / first probe, checkNotificationForwarding can briefly race.
+        // A single automatic retry after 1.5 seconds resolves it.
+        if (e.code == 'notification-not-forwarded' && retryCount < 1) {
+          debugPrint('🔄 Retrying OTP verification in 1.5s (resolving iOS probe race condition)...');
+          await Future.delayed(const Duration(milliseconds: 1500));
+          return sendOtp(phoneNumber, retryCount: retryCount + 1);
+        }
+
         String message;
 
         switch (e.code) {
@@ -431,6 +479,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
           default:
             // message = e.message ?? 'Failed to send OTP. Please try again.';
             message = 'Failed to send OTP. Please try again.';
+          // default:
+          //   debugPrint('🔥 Firebase OTP error code: ${e.code}');
+          //   debugPrint('🔥 Firebase OTP error message: ${e.message}');
+          //   message = e.message ?? 'Failed to send OTP. Please try again.';
         }
 
         state = state.copyWith(isLoading: false, errorMessage: message);

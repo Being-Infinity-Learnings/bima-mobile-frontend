@@ -140,11 +140,14 @@ class ProfileScreen extends ConsumerWidget {
                                   ),
                                   child: Text(
                                     user.role.toUpperCase(),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: 0.8,
-                                      color: AppConfig.accentLime,
+                                      color: AppConfig.accentOnSurface(
+                                        isDark,
+                                        AppConfig.accentLime,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -189,22 +192,26 @@ class ProfileScreen extends ConsumerWidget {
                             value: user.phone ?? '-',
                             isLast: false,
                           ),
-                          _InfoTile(
-                            isDark: isDark,
-                            icon: Icons.school_outlined,
-                            iconColor: AppConfig.accentGold,
-                            label: 'College',
-                            value: user.collegeName,
-                            isLast: false,
-                          ),
-                          _InfoTile(
-                            isDark: isDark,
-                            icon: Icons.badge_outlined,
-                            iconColor: AppConfig.accentCoral,
-                            label: 'Roll Number',
-                            value: user.rollNumber,
-                            isLast: false,
-                          ),
+                          if (user.collegeName != null &&
+                              user.collegeName!.isNotEmpty)
+                            _InfoTile(
+                              isDark: isDark,
+                              icon: Icons.school_outlined,
+                              iconColor: AppConfig.accentGold,
+                              label: 'College',
+                              value: user.collegeName!,
+                              isLast: false,
+                            ),
+                          if (user.rollNumber != null &&
+                              user.rollNumber!.isNotEmpty)
+                            _InfoTile(
+                              isDark: isDark,
+                              icon: Icons.badge_outlined,
+                              iconColor: AppConfig.accentCoral,
+                              label: 'Roll Number',
+                              value: user.rollNumber!,
+                              isLast: false,
+                            ),
                           _InfoTile(
                             isDark: isDark,
                             icon: Icons.person_outline,
@@ -315,7 +322,11 @@ class _InfoTile extends StatelessWidget {
                   color: iconColor.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 18, color: iconColor),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: AppConfig.accentOnSurface(isDark, iconColor),
+                ),
               ),
 
               const SizedBox(width: 14),
@@ -417,7 +428,11 @@ class _ActionButton extends StatelessWidget {
                 color: iconColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, size: 18, color: iconColor),
+              child: Icon(
+                icon,
+                size: 18,
+                color: AppConfig.accentOnSurface(isDark, iconColor),
+              ),
             ),
             const SizedBox(width: 14),
             Text(
