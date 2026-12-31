@@ -35,8 +35,8 @@ class QuizSocketService {
     required JsonCallback onLeaderboardUpdated,
     required JsonCallback onQuestionResults,
     required JsonCallback onFinalResults,
-    required VoidCallback0 onAnswerSubmitted,
-    required void Function(String message) onAnswerSubmissionError,
+    required JsonCallback onAnswerSubmitted,
+    required JsonCallback onAnswerSubmissionError,
   }) {
     _socket?.dispose();
 
@@ -47,6 +47,7 @@ class QuizSocketService {
           // can still connect on networks where websocket upgrades are flaky.
           .setTransports(['websocket', 'polling'])
           .setTimeout(12000)
+          .enableForceNew()
           .disableAutoConnect()
           .setAuth({'token': token})
           .build(),
@@ -55,7 +56,6 @@ class QuizSocketService {
     _socket = socket;
 
     socket.onConnect((_) => onConnect());
-    socket.onReconnect((_) => onConnect());
     socket.onReconnectAttempt((_) {});
     socket.onReconnectError(
       (err) => onConnectError(err?.toString() ?? 'Reconnect error'),
@@ -75,12 +75,10 @@ class QuizSocketService {
     );
     socket.on('questionResults', (data) => onQuestionResults(_asMap(data)));
     socket.on('finalResults', (data) => onFinalResults(_asMap(data)));
-    socket.on('answerSubmitted', (_) => onAnswerSubmitted());
+    socket.on('answerSubmitted', (data) => onAnswerSubmitted(_asMap(data)));
     socket.on(
       'answerSubmissionError',
-      (data) => onAnswerSubmissionError(
-        (_asMap(data)['message'] as String?) ?? 'Could not submit answer',
-      ),
+      (data) => onAnswerSubmissionError(_asMap(data)),
     );
 
     socket.connect();

@@ -32,6 +32,7 @@ class _QuizWaitingScreenState extends ConsumerState<QuizWaitingScreen>
   MyQuizDetail? _quiz;
   String? _error;
   bool _loading = true;
+  bool _fetching = false;
   bool _navigated = false;
 
   Timer? _pollTimer;
@@ -44,7 +45,7 @@ class _QuizWaitingScreenState extends ConsumerState<QuizWaitingScreen>
   @override
   void initState() {
     super.initState();
-    _fetch(initial: true);
+    _fetch();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -75,11 +76,15 @@ class _QuizWaitingScreenState extends ConsumerState<QuizWaitingScreen>
     super.dispose();
   }
 
-  Future<void> _fetch({bool initial = false}) async {
+  Future<void> _fetch() async {
+    if (_fetching || _navigated) return;
+    _fetching = true;
+    if (_error != null) setState(() {});
     try {
       final detail = await ref
           .read(quizRepositoryProvider)
-          .getMyQuizById(widget.quizId);
+          .getMyQuizById(widget.quizId)
+          .timeout(const Duration(seconds: 12));
 
       if (!mounted) return;
 
@@ -111,6 +116,8 @@ class _QuizWaitingScreenState extends ConsumerState<QuizWaitingScreen>
         _error = 'Something went wrong. Retrying…';
       });
       _pollTimer ??= Timer.periodic(_pollInterval, (_) => _fetch());
+    } finally {
+      _fetching = false;
     }
   }
 
@@ -441,6 +448,10 @@ class _QuizWaitingScreenState extends ConsumerState<QuizWaitingScreen>
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                ),
+                TextButton(
+                  onPressed: _fetching ? null : _fetch,
+                  child: Text(_fetching ? 'Retrying…' : 'Retry'),
                 ),
               ],
             ),

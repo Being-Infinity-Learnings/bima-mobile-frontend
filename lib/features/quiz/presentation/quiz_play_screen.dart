@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/quiz_models.dart';
 import '../providers/quiz_providers.dart';
+import 'quiz_connection_panel.dart';
 import '../../../config/app_config.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 
@@ -12,13 +13,8 @@ import '../../../shared/widgets/shared_widgets.dart';
 // How the reveal is synchronized with the server
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// The countdown ring is predicted locally (server only broadcasts once per
-// phase change, not every tick). When the *local* clock hits zero we lock
-// the tiles (no more taps) and, if the student has an unsubmitted pick,
-// fire one best-effort `submitAnswer` — mirroring "locking in" whatever was
-// selected the instant time runs out. That may race the server's own
-// question-end and get rejected, which is fine: an unanswered question is
-// scored as incorrect either way.
+// Selections stay local until the student taps Submit Answer. Expiry
+// locks the screen without sending an answer.
 //
 // The green/red "reveal" starts the instant `questionResults` arrives for
 // the current question — the backend guarantees this fires for every
@@ -47,7 +43,6 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
 
   bool _locked = false;
   bool _revealed = false;
-  bool _autoSubmitAttempted = false;
 
   int _secondsLeft = 0;
   int _totalSeconds = 0;
@@ -146,9 +141,7 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
     _trackedPhaseEndsAt = phaseEndsAt;
     _cachedQuestion = question;
 
-    _locked = false;
     _revealed = false;
-    _autoSubmitAttempted = false;
 
     final totalMs = question.durationMs ?? remainingMs ?? 20000;
     final leftMs =
@@ -156,6 +149,7 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
         remainingMs ??
         totalMs;
 
+    _locked = leftMs <= 0;
     _totalSeconds = (totalMs / 1000).ceil().clamp(1, 999999).toInt();
     _secondsLeft = (leftMs / 1000).ceil().clamp(0, _totalSeconds).toInt();
 
@@ -183,35 +177,21 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
       final endsAt = _trackedPhaseEndsAt;
       final msLeft =
           endsAt?.difference(_serverNow()).inMilliseconds ??
-          _secondsLeft * 1000;
+          (_secondsLeft - 1) * 1000;
       final nextSeconds = (msLeft / 1000)
           .ceil()
           .clamp(0, _totalSeconds)
           .toInt();
       if (nextSeconds <= 0) {
         _secondsTimer?.cancel();
-        setState(() => _secondsLeft = 0);
-        _onLocalTimeUp();
+        setState(() {
+          _secondsLeft = 0;
+          _locked = true;
+        });
       } else {
         setState(() => _secondsLeft = nextSeconds);
       }
     });
-  }
-
-  /// Local countdown reached zero. Lock the UI and best-effort submit
-  /// whatever was selected — the server remains the source of truth.
-  void _onLocalTimeUp() {
-    if (!mounted) return;
-    if (_locked) return;
-    setState(() => _locked = true);
-
-    final state = ref.read(quizRuntimeControllerProvider(widget.quizId));
-    if (!_autoSubmitAttempted &&
-        state.selectedOptionId != null &&
-        state.submissionStatus == SubmissionStatus.none) {
-      _autoSubmitAttempted = true;
-      _controller.submitSelectedAnswer();
-    }
   }
 
   /// Called whenever the controller's state changes. Starts the reveal the
@@ -220,7 +200,10 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
   /// the server actually advances the phase.
   void _maybeReveal(QuizRuntimeState state) {
     if (!mounted || _revealed) return;
-    if (state.myQuestionResult == null) return;
+    if (state.myQuestionResult == null ||
+        state.runtime?.question?.id != _trackedQuestionId) {
+      return;
+    }
 
     _secondsTimer?.cancel();
 
@@ -269,18 +252,19 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
     final runtime = quizState.runtime;
     final question = runtime?.question ?? _cachedQuestion;
 
-    if (quizState.connectionStatus != SocketConnectionStatus.connected ||
-        question == null) {
+    if (quizState.connectionStatus != SocketConnectionStatus.connected) {
       return Scaffold(
         backgroundColor: AppConfig.scaffoldColor(isDark),
-        body: const Center(
-          child: CircularProgressIndicator(color: AppConfig.primaryColor),
-        ),
+        body: QuizConnectionPanel(quizId: widget.quizId),
       );
     }
 
+    if (question == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
     // Sync local per-question state (idempotent — only acts on a new id).
-    if (!_revealed && quizState.phase == QuizPhase.question) {
+    if (quizState.phase == QuizPhase.question) {
       _syncQuestion(question, runtime?.phaseEndsAt, runtime?.remainingTimeMs);
     }
     // `runtime?.totalQuestions` comes from the same socket payload as
@@ -291,7 +275,7 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
     // was why the progress bar could flash e.g. "3/3" before settling on
     // the correct "3/10".
     final totalQ =
-        runtime?.totalQuestions ?? quizDetail.value?.questionCount ?? 0;
+        runtime?.totalQuestions ?? quizDetail.valueOrNull?.questionCount ?? 0;
     final idx = runtime?.questionIndex ?? 0;
     final hasImage =
         question.questionImage != null && question.questionImage!.isNotEmpty;
@@ -319,7 +303,8 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
               total: totalQ > 0 ? totalQ : (idx + 1),
               secondsLeft: _secondsLeft,
               totalSeconds: _totalSeconds,
-              isSubmitted: hasSubmitted,
+              isSubmitted:
+                  quizState.submissionStatus == SubmissionStatus.submitted,
               timerCtrl: _timerCtrl,
               isDark: isDark,
             ),
@@ -343,7 +328,9 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
 
                         _AnswerGrid(
                           options: question.options,
-                          selectedId: quizState.selectedOptionId,
+                          selectedId: _locked && !hasSubmitted
+                              ? null
+                              : quizState.selectedOptionId,
                           locked: _locked,
                           revealed: _revealed,
                           correctOptionIds: correctOptionIds,
@@ -363,6 +350,7 @@ class _QuizPlayScreenState extends ConsumerState<QuizPlayScreen>
 
             _SubmitBar(
               isActive: submitActive,
+              pending: quizState.submissionStatus == SubmissionStatus.pending,
               isSubmitted: hasSubmitted,
               timerExpired: _locked,
               pulseAnim: _submitPulse,
@@ -1082,6 +1070,7 @@ class _AnswerTileState extends State<_AnswerTile>
 
 class _SubmitBar extends StatelessWidget {
   final bool isActive;
+  final bool pending;
   final bool isSubmitted;
   final bool timerExpired;
   final Animation<double> pulseAnim;
@@ -1090,6 +1079,7 @@ class _SubmitBar extends StatelessWidget {
 
   const _SubmitBar({
     required this.isActive,
+    required this.pending,
     required this.isSubmitted,
     required this.timerExpired,
     required this.pulseAnim,
@@ -1104,8 +1094,11 @@ class _SubmitBar extends StatelessWidget {
     Color fgColor = AppConfig.bodyTextLight;
     bool tappable = false;
 
-    if (timerExpired && !isSubmitted) {
-      label = 'Time\'s up!';
+    if (pending) {
+      label = 'Submitting…';
+      bgColor = AppConfig.emptyButtonColor(isDark);
+    } else if (timerExpired && !isSubmitted) {
+      label = 'Time’s up. No answer submitted.';
       bgColor = AppConfig.emptyButtonColor(isDark);
       fgColor = AppConfig.mutedTextColor(isDark);
     } else if (isSubmitted) {
